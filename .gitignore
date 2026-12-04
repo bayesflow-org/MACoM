@@ -219,11 +219,17 @@ __marimo__/
 /.claude/
 /.mcp.json
 /-.png
-/data/
 /outputs/
 /writeup/
 /experiments/diagnostics/
 wandb/
+
+# Empirical inputs used by the study
+/data/*
+!/data/data_application_cdm.csv
+!/data/data_application_ddm.csv
+!/data/data_application_lba.csv
+!/data/data_application_rdm.csv
 
 # Generated datasets and model artifacts
 datasets/

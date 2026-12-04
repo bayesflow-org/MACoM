@@ -8,11 +8,10 @@ Repository for the Nature Communications paper on meta-amortized cognitive model
 
 ## Reproducing the study
 
-The code and locked environment are tracked here. Empirical inputs and saved
-study artifacts are supplied separately. Place `data_application_ddm.csv`,
-`data_application_rdm.csv`, `data_application_cdm.csv`, and
-`data_application_lba.csv` in `data/`. The original-prediction comparison scripts
-also use `data/pred_data_exp_2.csv`.
+The repository includes the code, locked environment, and four empirical inputs
+in `data/` for DDM, RDM, CDM, and LBA. Saved study artifacts are supplied
+separately. To run the original-prediction comparison scripts, place the
+separately supplied `pred_data_exp_2.csv` in `data/`.
 
 For the reported run, restore the original artifacts under `outputs/` with
 their directory layout intact. Use the trained checkpoints and their completion
