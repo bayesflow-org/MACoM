@@ -8,68 +8,138 @@ Repository for the Nature Communications paper on meta-amortized cognitive model
 
 ## Reproducing the study
 
-The repository includes the code, locked environment, and four empirical inputs
-in `data/` for DDM, RDM, CDM, and LBA. Saved study artifacts are supplied
-separately. To run the original-prediction comparison scripts, place the
-separately supplied `pred_data_exp_2.csv` in `data/`.
+Use the repository revision provided for review and run the commands below from
+its root. The checkout includes the empirical inputs for
+[DDM](data/data_application_ddm.csv), [RDM](data/data_application_rdm.csv),
+[CDM](data/data_application_cdm.csv), and [LBA](data/data_application_lba.csv).
 
-For the reported run, restore the original artifacts under `outputs/` with
-their directory layout intact. Use the trained checkpoints and their completion
-markers for rescoring, `outputs/data/benchmark/seed0/` for the shared benchmark,
-and the saved predictions and predictive caches when redrawing the reported
-figures. Final figures and tables are assembled in `outputs/finals/`.
+### Set up the environment
 
-To initialize a fresh run with the paper's settings, install the environment
-below, then run:
+Use Linux with Python 3.13 and [uv](https://docs.astral.sh/uv/). For a full rerun,
+use an NVIDIA GPU with a driver compatible with CUDA 13. The pipeline uses
+PyTorch and Triton for CogFormer and simulation, and JAX for the case-specific
+BayesFlow baselines. Use `curl` and `unzip` to fetch the pinned Inter typeface.
 
 ```bash
+uv sync --locked --python 3.13
+bash fetch_fonts.sh
+```
+
+[`uv.lock`](uv.lock) pins the package versions, including PyTorch and the
+BayesFlow 2.0.14 commit. Before starting training, check that both PyTorch and
+JAX can see your GPU.
+
+```bash
+.venv/bin/python -c 'import torch, jax; print(torch.cuda.get_device_name()); print(jax.devices("gpu"))'
+```
+
+### Rerun the experiments from scratch
+
+Start from a fresh checkout. The launcher uses
+[`experiments/paper_study.env`](experiments/paper_study.env) when there is no
+`outputs/study.env`. This selects the Gaussian-softmax design generator, optional
+parameter-specific interactions, and the structure-conditioned encoder. The
+architecture, training budgets, and sampling settings are in
+[`experiments/shared_config.sh`](experiments/shared_config.sh). Allow several
+days of GPU time and several gigabytes for results. The main CogFormer training
+alone uses 192 million simulated datasets.
+
+```bash
+USE_WANDB=0 bash run_experiments.sh --list
+DRY_RUN=1 USE_WANDB=0 bash run_experiments.sh all
 USE_WANDB=0 bash run_experiments.sh all
 ```
 
-The experiments read `study.env` from the selected study directory when present.
-The default `outputs/` directory uses `experiments/paper_study.env` as its
-fallback. Set `STUDY_ROOT=/path/to/study` to run in a different directory with
-its own `study.env`. Paths resolve independently of the working directory.
+The dry run prints the commands. The full run generates the shared benchmark,
+trains the models, runs inference and comparisons, and assembles the figures and
+numerical results in `outputs/finals/`. Stage logs go in `outputs/logs/finals/`.
+Rerun the same command after an interruption to resume from completion markers.
+Preserve the benchmark files in `outputs/data/benchmark/seed0/` so all comparison
+arms use the same simulated datasets.
 
-With the saved arrays in place, regenerate figures with the corresponding replot
-module. Run `bash fetch_fonts.sh` to install the pinned figure typeface. For example:
+You can pass a group or a stage from `--list` in place of `all` once its inputs
+exist. Experiment 1 produces the base checkpoint, and Experiment 4 also uses the
+LBA fine-tuned checkpoint from Experiment 3.
+
+| Group | Analysis | Results directory |
+| --- | --- | --- |
+| `exp1` | Generalization across designs and DDM information gain | `outputs/finals/experiment-1/` |
+| `exp1a` | BayesFlow baselines and amortization gap | `outputs/finals/experiment-1a/` |
+| `exp2` | Empirical applications and posterior predictive checks | `outputs/finals/experiment-2/` |
+| `exp3` | Zero-shot and fine-tuned LBA, including forgetting comparisons | `outputs/finals/experiment-3/` |
+| `exp4` | aDDM probe and cross-family encoder representation | `outputs/finals/experiment-4/` |
+
+The full run also includes the LBA amortization-gap analysis in Experiment 3.
+Run the [1,000-configuration evaluation](#1000-configuration-evaluation-with-bayesflow-metrics)
+separately after training the base checkpoint.
+
+To keep a new rerun separate from existing results, use a new study directory.
 
 ```bash
-.venv/bin/python -m experiments.experiment_4.replot_crossfamily
-.venv/bin/python -m experiments.experiment_4.replot_representation
-.venv/bin/python -m experiments.experiment_1.replot_per_case
-USE_WANDB=0 bash run_experiments.sh finalize
+mkdir -p outputs/reproduction
+cp experiments/paper_study.env outputs/reproduction/study.env
+export STUDY_ROOT=outputs/reproduction
+USE_WANDB=0 bash run_experiments.sh all
 ```
 
-The last command copies regenerated source figures into `outputs/finals/`.
-Run each experiment's `appendix_captions` module and
-`experiments.experiment_1a.gap_tables` to refresh its text and tables.
-Inspect the full command sequence with
-`DRY_RUN=1 FORCE=1 USE_WANDB=0 bash run_experiments.sh all`.
+With `STUDY_ROOT` set, the launcher and Python modules use that directory for
+checkpoints, generated data, logs, and finals. The empirical CSVs are still read
+from the repository's `data/` directory.
 
-# Install
+### Replay the reported run or redraw figures
 
-**Prerequisites**
+The generated `outputs/` tree is excluded from Git. If you have the saved study
+artifacts, restore them under `outputs/` with their original layout. Keep
+`study.env`, the checkpoints and their `.done` markers, and the shared benchmark
+files for rescoring. Keep the posterior draws, predictive caches, and encoder
+summaries with their accompanying CSVs for redrawing figures. Some simulation
+steps use independent random streams, so fresh runs can produce different draws
+under the same settings. Use the saved inputs when matching the reported run.
 
-- Python >= 3.12
-- [PyTorch](https://pytorch.org/get-started/locally/) >= 2.10.0 — install separately following the official instructions for your platform/CUDA version before running either install command below
-
-**Option A — reproducible install with [uv](https://docs.astral.sh/uv/) (recommended)**
+To regenerate the Experiment 1 validation predictions and benchmark figures
+with the restored checkpoint, rerun its scoring and assembly stages.
 
 ```bash
-uv sync --locked                    # add --extra tracking for wandb logging
+STUDY_ROOT=outputs FORCE=1 USE_WANDB=0 bash run_experiments.sh e1_validate e1_benchmark e1_finalize
 ```
 
-`--locked` installs exactly `uv.lock`, and fails rather than re-resolving if the lock
-and `pyproject.toml` disagree. The lock reproduces the stack every reported result was
-validated on (BayesFlow 2.0.14 at a pinned commit, numpy 2.5.3, numba 0.67, keras 3.15,
-jax 0.11.1, torch 2.11). Keep every machine on it: a numpy/numba change alters the
-simulated datasets, so results from different stacks are not directly comparable.
-
-**Option B — standard pip**
+To redraw the Experiment 1 per-case figures and the Experiment 4 representation
+figures from saved arrays on CPU, run the replotting and assembly commands.
 
 ```bash
-pip install -e .
+(
+    set -e
+    export STUDY_ROOT=outputs MPLBACKEND=Agg JAX_PLATFORMS=cpu
+    .venv/bin/python -m experiments.experiment_1.replot_per_case
+    .venv/bin/python -m experiments.experiment_4.replot_crossfamily
+    .venv/bin/python -m experiments.experiment_4.replot_representation
+    USE_WANDB=0 bash run_experiments.sh finalize
+)
+```
+
+### Generate LaTeX captions and tables
+
+After assembly, use the same `STUDY_ROOT` to regenerate the manuscript snippets
+in each experiment's finals directory.
+
+```bash
+(
+    set -e
+    for experiment in 1 1a 2 3 4; do
+        .venv/bin/python -m "experiments.experiment_${experiment}.appendix_captions"
+    done
+    .venv/bin/python -m experiments.experiment_1a.gap_tables
+)
+```
+
+### Compare with the original DDM predictions
+
+This optional comparison uses `data/pred_data_exp_2.csv`. If the file is absent,
+recover it from the Git history in a full clone.
+
+```bash
+git restore --source=03aa5126733671ff777dfac1cb57c6bc006c3505 --worktree -- data/pred_data_exp_2.csv
+.venv/bin/python -m experiments.experiment_2.ppc_compare_original
 ```
 
 # Parameter-specific interaction structure
@@ -184,6 +254,20 @@ uses range normalization. Cells are evaluated only on datasets supporting them;
 configuration weighting and separate global pi summaries are retained. Run metadata
 records the BayesFlow version and commit, and prevents resuming with legacy metric
 records.
+
+To run this evaluation with the checkpoint from a fresh study, keep the same
+`STUDY_ROOT` used for training. Use `--gpu_ids 0,1` to run workers on two GPUs.
+
+```bash
+checkpoint=$(bash -c 'source experiments/shared_config.sh && printf "%s\n" "$MC_CKPT"')
+COGFORMER_SIM_BACKEND=gpu .venv/bin/python -m experiments.experiment_1.ensemble_metrics_sweep \
+    --checkpoint "$checkpoint" \
+    --outdir "${STUDY_ROOT:-outputs}/evaluations/ensemble_1000_reproduction" \
+    --interaction_policy optional --encoder_structure_conditioning --gpu_ids 0
+```
+
+The script generates the design plan using its default seed and writes the final
+report to `reports/metrics_1000.md` under the selected output directory.
 
 The prepared replay uses the original checkpoint, exact 1,000-design plan, and
 sampling settings. It generates fresh datasets, since the old run discarded draws
